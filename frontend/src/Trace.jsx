@@ -37,10 +37,12 @@ export default function Trace({ langsmith }) {
     return () => { document.removeEventListener('keydown', key); document.removeEventListener('pointerdown', off, true); };
   }, [open, log.length]);
   const fresh = Math.max(0, log.length - seen);
+  // open just under the Trace button (the app now sits in a window below the time machine)
+  const top = open && btn.current ? Math.round(btn.current.getBoundingClientRect().bottom + 8) : null;
   return <>
     <button ref={btn} className={'tracebtn' + (open ? ' on' : '')} aria-haspopup="dialog" aria-expanded={open} aria-label={'Agent trace log' + (fresh ? ', ' + fresh + ' new' : '')} title="Agent trace: what the agents did" onClick={() => setOpen(o => !o)}>
       <Ico n="trace" /><span className="hide-s">Trace</span>{fresh > 0 && <i className="badge tn">{fresh > 99 ? '99+' : fresh}</i>}</button>
-    {open && <div ref={pane} className="tracep" role="dialog" aria-label="Agent trace log">
+    {open && <div ref={pane} className="tracep" role="dialog" aria-label="Agent trace log" style={top != null ? { top, maxHeight: 'calc(100dvh - ' + (top + 12) + 'px)' } : undefined}>
       <div className="tph"><div><b>Agent trace</b><span>This session · newest first</span></div>
         {log.length > 0 && <button className="tclear" onClick={() => { setLog([]); setSeen(0); }}>Clear</button>}
         <button className="iconbtn" aria-label="Close" onClick={() => setOpen(false)}><Ico n="x" /></button></div>
