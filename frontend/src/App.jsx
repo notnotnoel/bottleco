@@ -1,7 +1,9 @@
-// BottleCo app shell: header clock, production floor, Explorer + Monitor panes, time drawer.
+// BottleCo app shell: time machine (the clock, above), then the app window: header clock, production floor, Explorer + Monitor panes.
 // The app holds the clock (decision D7). The API computes every number for the minute it is asked about.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Drawer, { SPEEDS, near } from './Drawer.jsx';
+import { SPEEDS, near } from './Drawer.jsx';
+import TimeMachine from './TimeMachine.jsx';
+import './tm.css';
 import Explorer from './Explorer.jsx';
 import Floor from './Floor.jsx';
 import Monitor from './Monitor.jsx';
@@ -49,6 +51,8 @@ export default function App() {
   const [now, setNow] = useState(0), [playing, setPlaying] = useState(false), [rate, setRate] = useState(10), [pauseOnAlert, setPauseOnAlert] = useState(true);
   const [allInc, setAllInc] = useState([]), [watch, setWatch] = useState({ alerts: [], incidents: [] }), [sheetId, setSheetId] = useState(null), [modal, setModal] = useState(null);
   const [toastNode, toast] = useToast();
+  // window chrome follows the visitor's system: Windows title bar on Windows, Mac traffic lights elsewhere
+  useEffect(() => { document.body.classList.add(/Win/.test(navigator.platform || '') ? 'mode-win' : 'mode-mac'); }, []);
   const days = useMemo(() => makeDays(() => force(x => x + 1)), []);
   const clock = useRef({ t: 0, playing: false, rate: 10, now: () => Math.max(0, Math.floor(clock.current.t)) });
   const swRef = useRef(null); swRef.current = SW;
@@ -117,9 +121,17 @@ export default function App() {
   const openSheet = id => { setSheetId(id); if (id != null && window.innerWidth <= 520) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); };
 
   const cycleTheme = () => { const n = { dark: 'light', light: 'auto', auto: 'dark' }[theme], r = document.documentElement; if (n === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', n); setTheme(n); };
-  if (!meta || !SE || !SW) return <div className="app"><div className="cap" style={{ padding: 24 }}>Loading BottleCo…</div></div>;
+  if (!meta || !SE || !SW) return <div className="app boot"><div className="cap" style={{ padding: 24 }}>Loading BottleCo…</div></div>;
   const s = shiftOf(now), st = now - (now % 480), parts = full(now).match(/^(\w+) (\d+ \w+) (\d\d:\d\d)$/);
   return (
+    <div className="shell">
+      <div className="tmz"><TimeMachine meta={meta} now={now} t={clock.current.t} clock={clock} playing={playing} rate={rate} incidents={allInc} watchInc={watch.incidents}
+        pauseOnAlert={pauseOnAlert} setPauseOnAlert={setPauseOnAlert} onToggle={toggle} onSeek={seek} onRate={changeRate} toast={toast} /></div>
+      <div className={'wire' + (playing ? ' son' : '')} aria-hidden="true"><svg viewBox="0 0 40 60" preserveAspectRatio="none"><path className="sheath" d="M20 0V60" /><path className="core" d="M20 0V60" /></svg></div>
+      <section className="win" aria-label="BottleCo app window">
+      <span className="port" aria-hidden="true" />
+      <div className="chrome" aria-hidden="true"><div className="lights"><i /><i /><i /></div><div className="wt"><img src="bottleco-icon.svg" alt="" width="16" height="16" />BottleCo</div>
+        <div className="wb"><span><svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg></span><span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" /></svg></span><span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" /></svg></span></div></div>
     <div className="app">
       <header className="top">
         <div className="brand">
@@ -145,13 +157,13 @@ export default function App() {
         <Explorer now={now} S={SE} incidents={watch.incidents} onGear={() => setModal('E')} show={tab === 'chat'} />
         <Monitor meta={meta} days={days} now={now} S={SW} watch={watch} playing={playing} onGear={() => setModal('W')} sheetId={sheetId} setSheetId={openSheet} show={tab === 'watch'} />
       </main>
-      <Drawer meta={meta} now={now} t={clock.current.t} clock={clock} playing={playing} theme={theme} onTheme={cycleTheme} onSafety={() => setModal('safe')} rate={rate} incidents={allInc} watchInc={watch.incidents}
-        pauseOnAlert={pauseOnAlert} setPauseOnAlert={setPauseOnAlert} onToggle={toggle} onSeek={seek} onRate={changeRate} toast={toast} />
       {modal === 'E' && <Settings which="E" meta={meta} S={SE} setS={setSE} onClose={() => setModal(null)} toast={toast} />}
       {modal === 'W' && <Settings which="W" meta={meta} S={SW} setS={setSW} onClose={() => setModal(null)} toast={toast} />}
       {modal === 'safe' && <Safety langsmith={meta.tracing} onClose={() => setModal(null)} />}
       {toastNode}
       <footer className="made"><img src="bottleco-icon.svg" alt="" width="20" height="20" /><span>BottleCo · a demo by <a className="noelmk" href="https://noelpaliath.com/">noel<i>.</i></a></span></footer>
+    </div>
+      </section>
     </div>
   );
 }
