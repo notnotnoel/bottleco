@@ -134,6 +134,7 @@ export default function App() {
   const s = shiftOf(now), st = now - (now % 480), parts = full(now).match(/^(\w+) (\d+ \w+) (\d\d:\d\d)$/);
   return (
     <div className="shell">
+      <nav className="pagebar" aria-label="Site"><a className="pageback" href={PAGE_URL}><Ico n="chevL" /><span>BottleCo page</span></a></nav>
       <div className="tmz"><TimeMachine meta={meta} now={now} t={clock.current.t} clock={clock} playing={playing} rate={rate} incidents={allInc} watchInc={watch.incidents}
         pauseOnAlert={pauseOnAlert} setPauseOnAlert={setPauseOnAlert} onToggle={toggle} onSeek={seek} onRate={changeRate} toast={toast} /></div>
       <div className={'wire' + (playing ? ' son' : '')} aria-hidden="true"><svg viewBox="0 0 40 60" preserveAspectRatio="none"><path className="sheath" d="M20 0V60" /><path className="core" d="M20 0V60" /></svg></div>
@@ -144,7 +145,6 @@ export default function App() {
     <div className="app">
       <header className="top">
         <div className="brand">
-          <a className="backbtn" href={PAGE_URL} aria-label="Back to the BottleCo page"><Ico n="chevL" /><span>BottleCo page</span></a>
           <img className="bico" src="bottleco-icon.svg" alt="BottleCo" width="34" height="34" />
           <div className="bt"><b>BottleCo</b><span>by <a className="noelmk" href="https://noelpaliath.com/" aria-label="noel. — noelpaliath.com">noel<i>.</i></a> · 2 filling lines · sample data</span></div>
         </div>
