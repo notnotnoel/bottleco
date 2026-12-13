@@ -192,3 +192,5 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
   .win .wbody,.win .chat{flex:none;overflow:visible;height:auto}
   .win .composer{position:sticky;bottom:0;z-index:5;background:var(--solid);border-radius:0 0 var(--r) var(--r);padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
 }
+/* phone: the RCA sheet sits under the time machine and already fills the screen, so no larger/smaller button */
+@media (max-width:600px){.sheet .iconbtn[aria-label^="Make the report"]{display:none}}
