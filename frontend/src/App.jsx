@@ -47,7 +47,7 @@ function Safety({ onClose, langsmith }) {
 
 export default function App() {
   const [meta, setMeta] = useState(null), [, force] = useState(0);
-  const [SE, setSE] = useState(null), [SW, setSW] = useState(null), [tab, setTab] = useState('chat'), [theme, setTheme] = useState('light');  // light by default: matches the Paper theme of noelpaliath.com
+  const [SE, setSE] = useState(null), [SW, setSW] = useState(null), [tab, setTab] = useState('watch'), [theme, setTheme] = useState('light');  // light by default: matches the Paper theme of noelpaliath.com
   const [now, setNow] = useState(0), [playing, setPlaying] = useState(false), [rate, setRate] = useState(10), [pauseOnAlert, setPauseOnAlert] = useState(true);
   const [allInc, setAllInc] = useState([]), [watch, setWatch] = useState({ alerts: [], incidents: [] }), [sheetId, setSheetId] = useState(null), [modal, setModal] = useState(null);
   const [toastNode, toast] = useToast();
@@ -84,6 +84,13 @@ export default function App() {
   }, [watch.incidents]);
   const seek = useCallback(m => { if (!meta) return; clock.current.t = Math.max(0, Math.min(meta.N - 1, m)); setNow(clock.current.now()); }, [meta]);
   const toggle = useCallback(on => { const p = on == null ? !clock.current.playing : on; if (p && meta && clock.current.t >= meta.N - 2) clock.current.t = 0; clock.current.playing = p; setPlaying(p); }, [meta]);
+  // first visit: open on the Monitor agent and play from just before the first warning, so its RCA comes in 5-10 s
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !meta || !allInc.length) return; started.current = true;
+    const first = Math.min(...allInc.map(i => i.start));
+    seek(Math.max(0, first - 70)); toggle(true);
+  }, [meta, allInc, seek, toggle]);
   const changeRate = r => { clock.current.rate = r; setRate(r); };
   // main loop: the app holds the clock
   const incRef = useRef([]); incRef.current = allInc; const poa = useRef(true); poa.current = pauseOnAlert;
@@ -117,8 +124,10 @@ export default function App() {
     document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
   }, [toggle, seek]);
   useEffect(() => { window.__bottleco = { seek, toggle, setRate: changeRate, clock }; }, [seek, toggle]);  // hook for the end-to-end tests
-  const showTab = k => { setTab(k); if (window.innerWidth <= 520) setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60); };
-  const openSheet = id => { setSheetId(id); if (id != null && window.innerWidth <= 520) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); };
+  // phone: the window scrolls inside itself (never the page), so the machine stays and the user can always scroll back up
+  const toPanes = () => { const a = document.querySelector('.win .app'); if (a && a.scrollHeight > a.clientHeight) a.scrollTo({ top: a.scrollHeight, behavior: 'smooth' }); };
+  const showTab = k => { setTab(k); if (window.innerWidth <= 520) setTimeout(toPanes, 60); };
+  const openSheet = id => { setSheetId(id); if (id != null && window.innerWidth <= 520) toPanes(); };
 
   const cycleTheme = () => { const n = { dark: 'light', light: 'auto', auto: 'dark' }[theme], r = document.documentElement; if (n === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', n); setTheme(n); };
   if (!meta || !SE || !SW) return <div className="app boot"><div className="cap" style={{ padding: 24 }}>Loading BottleCo…</div></div>;
