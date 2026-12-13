@@ -50,6 +50,11 @@ export default function Explorer({ now, S, incidents, onGear, show }) {
     requestAnimationFrame(() => {
       const b = box.current; if (!b) return;
       const last = log[log.length - 1], q = last && last.ans ? b.querySelector('[data-q="' + (log.length - 2) + '"]') : null;
+      if (window.innerWidth <= 600 && b.scrollHeight <= b.clientHeight + 1) {   // phone: the chat does not scroll by itself, the page does
+        if (!b.offsetParent) return;
+        const t = q || b.lastElementChild; if (t) t.scrollIntoView({ behavior: 'smooth', block: q ? 'start' : 'nearest' });
+        return;
+      }
       if (q) b.scrollTo({ top: b.scrollTop + q.getBoundingClientRect().top - b.getBoundingClientRect().top - 6, behavior: 'smooth' });
       else b.scrollTop = b.scrollHeight;
     });

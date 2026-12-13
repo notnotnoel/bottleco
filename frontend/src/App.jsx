@@ -124,8 +124,8 @@ export default function App() {
     document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key);
   }, [toggle, seek]);
   useEffect(() => { window.__bottleco = { seek, toggle, setRate: changeRate, clock }; }, [seek, toggle]);  // hook for the end-to-end tests
-  // phone: the window scrolls inside itself (never the page), so the machine stays and the user can always scroll back up
-  const toPanes = () => { const a = document.querySelector('.win .app'); if (a && a.scrollHeight > a.clientHeight) a.scrollTo({ top: a.scrollHeight, behavior: 'smooth' }); };
+  // phone: one scroll (the page); the machine stays at the top
+  const toPanes = () => { const p = document.querySelector('.panes'); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const showTab = k => { setTab(k); if (window.innerWidth <= 520) setTimeout(toPanes, 60); };
   const openSheet = id => { setSheetId(id); if (id != null && window.innerWidth <= 520) toPanes(); };
 

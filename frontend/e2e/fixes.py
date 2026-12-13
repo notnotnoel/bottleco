@@ -32,6 +32,7 @@ def ask(pg, q):
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={'width': 1360, 'height': 860}); pg.goto(U); pg.wait_for_selector('.lcard')
+    pg.wait_for_function('window.__bottleco && window.__bottleco.clock.current.playing'); pg.evaluate('window.__bottleco.toggle(false)')  # the app autoplays on load
     pg.evaluate(f'window.__bottleco.seek({T(10, 9, 0)})'); pg.wait_for_timeout(1200)
     pg.click('.tmt button[aria-label="Forward 10 minutes"]'); pg.wait_for_timeout(500)
     check(pg.locator('.ht').inner_text() == '09:10', '+10 min on desktop')
@@ -70,7 +71,7 @@ with sync_playwright() as p:
     pg.evaluate("document.documentElement.setAttribute('data-theme','light')"); pg.click('button[aria-label="Appearance"]'); pg.wait_for_timeout(300)
 
     ph = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
-    ph.goto(U); ph.wait_for_selector('.lcard', state='attached'); ph.evaluate(f'window.__bottleco.seek({T(10, 9, 0)})'); ph.wait_for_timeout(1500)
+    ph.goto(U); ph.wait_for_selector('.lcard', state='attached'); ph.wait_for_function('window.__bottleco && window.__bottleco.clock.current.playing'); ph.evaluate('window.__bottleco.toggle(false)'); ph.evaluate(f'window.__bottleco.seek({T(10, 9, 0)})'); ph.wait_for_timeout(1500)
     ph.tap('button[aria-label="More time controls"]'); ph.wait_for_timeout(300)
     ph.tap('.menu button[aria-label="Forward 10 minutes"]'); ph.wait_for_timeout(500)  # the menu stays open for more jumps
     check(ph.locator('.ht').inner_text() == '09:10', '+10 min on phone')
