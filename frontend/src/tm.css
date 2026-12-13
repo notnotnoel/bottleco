@@ -137,9 +137,10 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
 }
 /* phone: machine fixed at the top, the window fills the rest and scrolls inside */
 @media (max-width:600px){
-  html body{overflow:hidden;overscroll-behavior:none}
-  .shell{height:100dvh;min-height:0;padding:max(22px,calc(env(safe-area-inset-top,0px) + 18px)) 8px max(8px,env(safe-area-inset-bottom,0px))}
-  .tmz{flex:none}
+  :root:root{scroll-padding-top:150px;overflow:visible}
+  html body{overflow-x:clip;overflow-y:visible}
+  .shell{height:auto;min-height:100dvh;padding:max(22px,calc(env(safe-area-inset-top,0px) + 18px)) 8px max(8px,env(safe-area-inset-bottom,0px))}
+  .tmz{flex:none;position:sticky;top:0;padding-top:max(14px,env(safe-area-inset-top,0px));margin-top:calc(-1 * max(14px,env(safe-area-inset-top,0px)));background:linear-gradient(var(--desk) 70%,transparent)}
   .tm{padding:18px 8px 6px;border-radius:18px}
   .tm::before{inset:4px;border-radius:14px}
   .plate{height:24px;top:-12px;padding:0 12px}.plate span{font-size:13px}
@@ -154,10 +155,10 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
   .tgrab i{width:36px;height:5px;border-radius:3px;background:#4d5158}
   .menu,.menu.rt{position:fixed;left:8px;right:8px;top:auto;transform:none;width:auto;margin-top:10px}
   .wire{height:16px}
-  .win{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border-radius:18px}
+  .win{flex:none;border-radius:18px;overflow:clip}
   .chrome{flex:none;height:30px}.lights i{width:10px;height:10px}
   body.mode-win .chrome{height:30px}
-  .win .app{flex:1 1 auto;min-height:0;height:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  .win .app{height:auto;min-height:0;overflow:visible}
 }
 @media (prefers-reduced-motion:reduce){.wire.son .core{animation:none}.tm.run .colon i{animation:none}}
 .tm .mi{justify-content:flex-start;text-align:left;font:500 14px/1.2 var(--font)}
@@ -183,3 +184,11 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
 :root[data-theme="light"] .wire .sheath{stroke:rgba(0,0,0,.06)}
 :root[data-theme="light"] .wire .core{filter:none;stroke:#0e9b88}
 :root[data-theme="light"] .port{background:#2a2d33}
+
+/* phone: one scroll only. The page scrolls; the machine stays at the top; panels grow to fit (no scroll box inside a scroll box) */
+@media (max-width:600px){
+  .win .panes{height:auto}
+  .win .pane{overflow:visible}
+  .win .wbody,.win .chat{flex:none;overflow:visible;height:auto}
+  .win .composer{position:sticky;bottom:0;z-index:5;background:var(--solid);border-radius:0 0 var(--r) var(--r);padding-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+}
