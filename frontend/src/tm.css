@@ -2,7 +2,7 @@
 :root{--vfd:#7dffe3;--vfd-off:rgba(125,255,227,.075);--hot:#ff7a1a;--ok:#4cff8a;--desk:#0a0b0e;
   --brass1:#e3cfa2;--brass2:#a98c58;--brass3:#7d6640;--steel1:#2e3137;--steel2:#1a1c20;--tm-font:"Saira Condensed","SF Pro Display",var(--font)}
 html,body{background:var(--desk)}
-body{overflow:auto;background:radial-gradient(1100px 520px at 50% -8%,#1f232a,transparent 70%),var(--desk)}
+html body{overflow-x:hidden;overflow-y:auto;background:radial-gradient(1100px 520px at 50% -8%,#1f232a,transparent 70%),var(--desk)}
 .shell{min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:26px max(20px,env(safe-area-inset-right,0px)) 18px max(20px,env(safe-area-inset-left,0px))}
 .app.boot{height:auto}
 
@@ -137,7 +137,7 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
 }
 /* phone: machine fixed at the top, the window fills the rest and scrolls inside */
 @media (max-width:600px){
-  body{overflow:hidden}
+  html body{overflow:hidden;overscroll-behavior:none}
   .shell{height:100dvh;min-height:0;padding:max(22px,calc(env(safe-area-inset-top,0px) + 18px)) 8px max(8px,env(safe-area-inset-bottom,0px))}
   .tmz{flex:none}
   .tm{padding:18px 8px 6px;border-radius:18px}
@@ -157,7 +157,7 @@ body.mode-win .wb svg{width:10px;height:10px;fill:none;stroke:currentColor}
   .win{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border-radius:18px}
   .chrome{flex:none;height:30px}.lights i{width:10px;height:10px}
   body.mode-win .chrome{height:30px}
-  .win .app{flex:1 1 auto;min-height:0;height:auto;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .win .app{flex:1 1 auto;min-height:0;height:auto;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 }
 @media (prefers-reduced-motion:reduce){.wire.son .core{animation:none}.tm.run .colon i{animation:none}}
 .tm .mi{justify-content:flex-start;text-align:left;font:500 14px/1.2 var(--font)}
