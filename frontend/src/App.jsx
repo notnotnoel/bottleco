@@ -47,7 +47,7 @@ function Safety({ onClose, langsmith }) {
 
 export default function App() {
   const [meta, setMeta] = useState(null), [, force] = useState(0);
-  const [SE, setSE] = useState(null), [SW, setSW] = useState(null), [tab, setTab] = useState('chat'), [theme, setTheme] = useState('dark');
+  const [SE, setSE] = useState(null), [SW, setSW] = useState(null), [tab, setTab] = useState('chat'), [theme, setTheme] = useState('light');  // light by default: matches the Paper theme of noelpaliath.com
   const [now, setNow] = useState(0), [playing, setPlaying] = useState(false), [rate, setRate] = useState(10), [pauseOnAlert, setPauseOnAlert] = useState(true);
   const [allInc, setAllInc] = useState([]), [watch, setWatch] = useState({ alerts: [], incidents: [] }), [sheetId, setSheetId] = useState(null), [modal, setModal] = useState(null);
   const [toastNode, toast] = useToast();
