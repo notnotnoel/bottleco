@@ -91,7 +91,13 @@ function Sheet({ id, meta, days, now, S, onClose }) {
   }, [id, now, S]);
   useEffect(() => { if (body.current) body.current.scrollTop = 0; }, [id]);
   useLayoutEffect(() => { // the sheet floats in front of the Monitor; larger = also over the floor
-    const place = () => { const r = document.getElementById('paneWa').getBoundingClientRect(), f = document.querySelector('.floor').getBoundingClientRect(), top = big ? Math.max(8, f.top) : r.top; Object.assign(el.current.style, { left: r.left + 'px', width: r.width + 'px', top: top + 'px', height: (r.bottom - top) + 'px' }); };
+    const place = () => {
+      if (window.innerWidth <= 600) { // phone: the page scrolls, so the sheet fills the screen below the time machine (never over it)
+        const m = document.querySelector('.tmz'), w = document.querySelector('.win'), top = Math.round((m ? m.getBoundingClientRect().bottom : 0) + 8), wr = w ? w.getBoundingClientRect() : { left: 8, width: window.innerWidth - 16 };
+        const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        Object.assign(el.current.style, { left: wr.left + 'px', width: wr.width + 'px', top: top + 'px', height: Math.max(240, vh - top - 8) + 'px' }); return;
+      }
+      const r = document.getElementById('paneWa').getBoundingClientRect(), f = document.querySelector('.floor').getBoundingClientRect(), top = big ? Math.max(8, f.top) : r.top; Object.assign(el.current.style, { left: r.left + 'px', width: r.width + 'px', top: top + 'px', height: (r.bottom - top) + 'px' }); };
     place(); window.addEventListener('resize', place); return () => window.removeEventListener('resize', place);
   }, [big, rep]);
   useEffect(() => { const esc = e => { if (e.key === 'Escape' && !document.querySelector('.scrim')) onClose(); }; document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc); }, [onClose]);
