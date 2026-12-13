@@ -103,7 +103,7 @@ export default function App() {
         if (!days.ready(nm)) { days.ensure(Math.floor(nm / 1440)); } else {   // wait for the data, then move on
           c.t = next; if (c.t >= meta.N - 1) { c.playing = false; setPlaying(false); }
           if (nm !== prevNow) {
-            if (poa.current && incRef.current.some(i => i.start > prevNow && i.start <= nm)) { c.playing = false; setPlaying(false); toast('Warning at ' + hhmm(nm) + '. Paused. Click the new RCA pill.'); }
+            if (poa.current && incRef.current.some(i => i.start > prevNow && i.start <= nm)) { c.playing = false; setPlaying(false); toast('Warning at ' + hhmm(nm) + '. Open the new RCA pill.'); }
             prevNow = nm; setNow(nm);
           }
         }
