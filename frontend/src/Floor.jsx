@@ -8,7 +8,7 @@ const stnOf = rid => rid === 1 ? 1 : rid === 2 ? 3 : rid === 3 ? 2 : rid === 4 ?
 const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 export default function Floor({ meta, days, clock, settingsRef, theme }) {
-  const box = useRef(null), cv = useRef(null), hud = [useRef(null), useRef(null)], note = useRef(null), paused = useRef(null);
+  const box = useRef(null), cv = useRef(null), hud = [useRef(null), useRef(null)], note = useRef(null);
   useEffect(() => {
     const ctx = cv.current.getContext('2d'), lane = [{ off: 0, passed: 0, ej: [] }, { off: 0, passed: 0, ej: [] }];
     let W = 0, H = 0, col = {}, last = 0, lastMin = -1, raf = 0;
@@ -84,7 +84,6 @@ export default function Floor({ meta, days, clock, settingsRef, theme }) {
     function frame(ts) {
       const dt = Math.min(.05, (ts - last) / 1000 || 0); last = ts; const c = clock.current, now = c.now();
       if (now !== lastMin && days.ready(now)) { lastMin = now; updateHud(now); }
-      if (paused.current) paused.current.style.display = c.playing ? 'none' : 'inline-flex';
       const fx = c.rate * 60, nt = 'Bottle flow = each line\'s real rate' + (fx > 1.06 ? ' · clock ×' + (fx >= 100 ? Math.round(fx) : fx.toFixed(1).replace('.0', '')) : '');
       if (note.current && note.current.textContent !== nt) note.current.textContent = nt;
       draw(dt, now, c.playing); raf = requestAnimationFrame(frame);
@@ -101,7 +100,7 @@ export default function Floor({ meta, days, clock, settingsRef, theme }) {
         <span className="nm"><span className="lg">{meta.names[l]}</span><span className="sh">{'L' + (l + 1)}</span></span>
         <span className="state"><i /><span>–</span></span><b className="bpm tn">–</b><span className="meta tn" />
       </div>)}
-      <div className="floortop"><div className="floornote" ref={note} /><div className="state plan" ref={paused} style={{ display: 'none' }}><i /><span>Paused</span></div></div>
+      <div className="floortop"><div className="floornote" ref={note} /></div>
     </section>
   );
 }
