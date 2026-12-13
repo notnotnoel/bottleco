@@ -1,8 +1,8 @@
 """Bug fix list (27 Oct) checks. Run: python3 fixes.py http://127.0.0.1:8000/
-1. +10 min moves the clock 10 minutes, on desktop and phone, and shows the jump bubble.
+1. +10 min moves the clock 10 minutes, on desktop and phone.
 2. KPI tiles keep one height while time moves (warnings come and go).
 3. Every sparkline has its dashed warning line.
-4. Phone: one-row time bar with a More menu; the page never scrolls sideways; the RCA sheet fits the screen.
+4. Time machine (13 Dec): one-row machine above the app window, speed and More menus, T folds the tape. Phone: compact machine; the page never scrolls sideways; the RCA sheet fits the screen.
 5. Agent trace log (top right) lists each run in plain words, fits the phone.
 6. Data Explorer: the answer leads with the direct answer, the chat snaps to its start; an aggregate question gets an aggregate answer; an off-topic question after a real one gets "not about Line 1 or Line 2".
 """
@@ -33,12 +33,19 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={'width': 1360, 'height': 860}); pg.goto(U); pg.wait_for_selector('.lcard')
     pg.evaluate(f'window.__bottleco.seek({T(10, 9, 0)})'); pg.wait_for_timeout(1200)
-    pg.click('button[aria-label="Jump 10 min on"]'); pg.wait_for_timeout(500)
+    pg.click('.tmt button[aria-label="Forward 10 minutes"]'); pg.wait_for_timeout(500)
     check(pg.locator('.ht').inner_text() == '09:10', '+10 min on desktop')
     pg.evaluate('window.__bottleco.setRate(10); window.__bottleco.toggle(true)'); pg.wait_for_timeout(700)
-    t0 = pg.evaluate('window.__bottleco.clock.current.t'); pg.click('button[aria-label="Jump 10 min on"]'); t1 = pg.evaluate('window.__bottleco.clock.current.t')
+    t0 = pg.evaluate('window.__bottleco.clock.current.t'); pg.click('.tmt button[aria-label="Forward 10 minutes"]'); t1 = pg.evaluate('window.__bottleco.clock.current.t')
     pg.evaluate('window.__bottleco.toggle(false)')
     check(9.5 <= t1 - t0 <= 12.5, '+10 min while playing (moved %.1f min)' % (t1 - t0))
+    check(pg.locator('.tm').bounding_box()['y'] + pg.locator('.tm').bounding_box()['height'] < pg.locator('.win').bounding_box()['y'], 'time machine sits above the app window')
+    pg.click('.spdk'); pg.locator('.menu [role=menuitemradio]', has_text='5×').click(); pg.wait_for_timeout(200)
+    check(abs(pg.evaluate('window.__bottleco.clock.current.rate') - 5) < 1e-6 and pg.locator('.spdk').inner_text().startswith('5×'), 'speed menu sets 5x')
+    pg.keyboard.press('t'); pg.wait_for_timeout(500)
+    check(pg.locator('.tm.folded').count() == 1 and not pg.locator('.tape').is_visible(), 'T folds the time machine tape')
+    pg.keyboard.press('t'); pg.wait_for_timeout(500)
+    check(pg.locator('.tape').is_visible(), 'T unfolds the tape')
     hs = set()
     for k in range(40):
         pg.evaluate(f'window.__bottleco.seek({T(3, 9, 0)}+{k * 7})'); pg.wait_for_timeout(100)
@@ -64,14 +71,13 @@ with sync_playwright() as p:
 
     ph = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2, has_touch=True, is_mobile=True)
     ph.goto(U); ph.wait_for_selector('.lcard', state='attached'); ph.evaluate(f'window.__bottleco.seek({T(10, 9, 0)})'); ph.wait_for_timeout(1500)
-    ph.tap('button[aria-label="Jump 10 min on"]'); ph.wait_for_timeout(80)
-    check(ph.locator('.tb .bump').count() == 1, 'jump bubble shows')
-    ph.wait_for_timeout(500); check(ph.locator('.ht').inner_text() == '09:10', '+10 min on phone')
-    dr = ph.locator('.drawer').bounding_box()
-    check(dr['height'] < 150, 'phone time bar is compact (%d px)' % dr['height'])
     ph.tap('button[aria-label="More time controls"]'); ph.wait_for_timeout(300)
-    check(ph.locator('.pop.more .mrow').count() == 6, 'More menu has 6 rows')
-    ph.locator('.pop.more .mrow', has_text='Next warning').tap(); ph.wait_for_timeout(500)
+    ph.tap('.menu button[aria-label="Forward 10 minutes"]'); ph.wait_for_timeout(500)  # the menu stays open for more jumps
+    check(ph.locator('.ht').inner_text() == '09:10', '+10 min on phone')
+    dr = ph.locator('.tm').bounding_box()
+    check(dr['height'] < 150, 'phone time machine is compact (%d px)' % dr['height'])
+    check(ph.locator('.menu .mi').count() == 4, 'More menu has 4 rows')
+    ph.locator('.menu .mi', has_text='Next warning').tap(); ph.wait_for_timeout(500)
     check(ph.locator('.ht').inner_text() != '09:10', 'Next warning from More moves the clock')
     ph.tap('.tracebtn'); ph.wait_for_timeout(300)
     bb = ph.locator('.tracep').bounding_box()
