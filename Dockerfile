@@ -1,7 +1,7 @@
 # BottleCo: one container = API (FastAPI) + the built React app.
 # Build:  docker build -t bottleco .
 # Run:    docker run -p 8000:8000 -e ANTHROPIC_API_KEY=... -e BOTTLECO_DAILY_USD=1 bottleco
-FROM node:22-slim AS web
+FROM node:26-slim AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
