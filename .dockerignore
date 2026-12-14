@@ -7,4 +7,4 @@ data/build
 .git
 preview
 docs
-backend/tests
+backend/build

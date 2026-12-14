@@ -8,13 +8,25 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npx vite build
 
-FROM python:3.13-slim
+FROM python:3.13-slim AS base
 WORKDIR /app
+COPY backend/requirements.lock backend/
+RUN pip install --no-cache-dir -r backend/requirements.lock
 COPY backend/pyproject.toml backend/
 COPY backend/bottleco backend/bottleco
-RUN pip install --no-cache-dir ./backend fastapi==0.162.0 "uvicorn==0.54.0"
+RUN pip install --no-cache-dir --no-deps ./backend
 COPY data/bottleco.sqlite data/bottleco.sqlite
+
+# The image is built only when the backend tests pass (no model key here, so live-model tests are skipped).
+FROM base AS test
+COPY backend/tests backend/tests
+RUN pip install --no-cache-dir "pytest==9.2.0" && cd backend && ANTHROPIC_API_KEY= python -m pytest -q && touch /tmp/tests-passed
+
+FROM base
+COPY --from=test /tmp/tests-passed /tmp/tests-passed
 COPY --from=web /web/dist frontend/dist
+RUN useradd --system --uid 10001 --no-create-home bottleco
+USER bottleco
 ENV BOTTLECO_DB=/app/data/bottleco.sqlite BOTTLECO_WEB=/app/frontend/dist BOTTLECO_DAILY_USD=1.0 BOTTLECO_ASK_LIMIT=30
 EXPOSE 8000
 # Cloud Run sets PORT (8080); elsewhere 8000.

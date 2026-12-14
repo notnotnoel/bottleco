@@ -207,7 +207,7 @@ class Engine:
                 c3 = C(len(prev) >= 2 and normal > 0 and after / normal >= 1.5, 'Jams were also more frequent after earlier cleans',
                        'In the hour after ' + str(len(prev)) + ' earlier cleans, filler jams averaged ' + fixed(after, 1) + ' min. In a normal hour: ' + fixed(normal, 1) + ' min.')
             fo = lost(evo, on, ta)
-            return [c1, c2, c3, C(fo * 2 <= tt, LO + ' was calm', LO + ' lost ' + str(fo) + ' min in the same period. ' + LN + ' lost ' + str(tt) + ' min.')]
+            return [c1, c2, c3, C(fo * 2 <= tt and fo <= 5, LO + ' was calm', LO + ' lost ' + str(fo) + ' min in the same period. ' + LN + ' lost ' + str(tt) + ' min.')]
         H['startup_after_cip'] = startup_after_cip
 
         def after_changeover():

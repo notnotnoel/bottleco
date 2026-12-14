@@ -3,12 +3,13 @@
 g: s = shared, e = Data Explorer, w = Line Watcher.
 This list is the single source of truth. The UI gets it from the API.
 """
+import math
 
 SLIDERS = [
     # key, group, question, left label, right label, min, max, step, default
     ('wording', 's', 'How free is my wording?', 'Same words every time', 'More variety', 0, 100, 5, 0),
     ('length', 's', 'How long are my answers?', 'Short', 'Long', 150, 1200, 50, 150),
-    ('brain', 's', 'Brain', 'Fast', 'Deep', 0, 2, 1, 1),
+    ('brain', 's', 'Brain', 'Fast', 'Deep', 0, 2, 1, 0),   # public default: Haiku (fast, cheapest)
     ('effort', 's', 'How hard do I try?', 'Quick look', 'Dig deep', 3, 20, 1, 6),
     ('think', 's', 'How long may I think?', '10 sec', '2 min', 10, 120, 5, 45),
     ('retries', 's', 'If my number check fails, how often do I try again?', 'Never', '3 times', 0, 3, 1, 2),
@@ -49,5 +50,7 @@ def validate(values):
         if k not in spec:
             raise KeyError('Unknown setting: ' + k)
         lo, hi = spec[k][5], spec[k][6]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise ValueError('Setting ' + k + ' must be a number')
         out[k] = max(lo, min(hi, float(v)))
     return out
