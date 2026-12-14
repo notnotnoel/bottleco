@@ -707,3 +707,6 @@ body::before{content:"";position:fixed;inset:-8%;z-index:-1;pointer-events:none;
 .app::before{content:"";position:fixed;inset:0 0 auto 0;height:var(--sat);z-index:55;pointer-events:none;
   -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);-webkit-mask-image:linear-gradient(to bottom,black 60%,transparent);mask-image:linear-gradient(to bottom,black 60%,transparent)}   /* blur only, no tint: invisible at rest */
 html{background:var(--bg)}
+
+/* privacy notice under the question box */
+.privacy { margin: 4px 12px 8px; font-size: 11px; line-height: 1.35; color: var(--label3); }

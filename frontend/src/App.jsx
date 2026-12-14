@@ -57,7 +57,8 @@ export default function App() {
   const clock = useRef({ t: 0, playing: false, rate: 10, now: () => Math.max(0, Math.floor(clock.current.t)) });
   const swRef = useRef(null); swRef.current = SW;
 
-  useEffect(() => { api.meta().then(m => { setMeta(m); const d = defaults(m); setSE(d); setSW({ ...d }); const t0 = (3 - 1) * 1440 + 7 * 60 + 30 - 360; clock.current.t = t0; setNow(t0); }); }, []);
+  const [bootErr, setBootErr] = useState(false), [boot, setBoot] = useState(0);
+  useEffect(() => { setBootErr(false); api.meta().then(m => { if (!m || !m.N) throw new Error('bad meta'); setMeta(m); const d = defaults(m); setSE(d); setSW({ ...d }); const t0 = (3 - 1) * 1440 + 7 * 60 + 30 - 360; clock.current.t = t0; setNow(t0); }).catch(() => setBootErr(true)); }, [boot]);
   useEffect(() => {
     const r = document.documentElement; if (theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', theme);
     // phone status bar colour = the page ground of the theme in use (a light page never gets a black strip)
@@ -116,7 +117,7 @@ export default function App() {
   // keyboard: Space plays, arrows jump, up/down change speed
   useEffect(() => {
     const key = e => {
-      if (e.target.closest('input,textarea,select,[role=slider]') || e.metaKey || e.ctrlKey || document.querySelector('.scrim')) return;
+      if (e.target.closest('input,textarea,select,[role=slider]') || e.metaKey || e.ctrlKey || document.querySelector('.scrim, [role=dialog], [role=menu]') || e.target.closest('[role=dialog], [role=menu]')) return;
       if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
       else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); seek(clock.current.t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 60 : 10)); }
       else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); let i = SPEEDS.findIndex(p => near(p[1], clock.current.rate)); if (i < 0) i = SPEEDS.findIndex(p => p[1] >= clock.current.rate); if (i < 0) i = SPEEDS.length - 1; changeRate(SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, i + (e.key === 'ArrowUp' ? 1 : -1)))][1]); }
@@ -130,6 +131,7 @@ export default function App() {
   const openSheet = id => { setSheetId(id); if (id != null && window.innerWidth <= 520) toPanes(); };
 
   const cycleTheme = () => { const n = { dark: 'light', light: 'auto', auto: 'dark' }[theme], r = document.documentElement; if (n === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', n); setTheme(n); };
+  if (bootErr) return <div className="app boot"><div className="cap" style={{ padding: 24 }}>BottleCo could not load. <button className="btn" onClick={() => setBoot(b => b + 1)}>Try again</button></div></div>;
   if (!meta || !SE || !SW) return <div className="app boot"><div className="cap" style={{ padding: 24 }}>Loading BottleCo…</div></div>;
   const s = shiftOf(now), st = now - (now % 480), parts = full(now).match(/^(\w+) (\d+ \w+) (\d\d:\d\d)$/);
   return (

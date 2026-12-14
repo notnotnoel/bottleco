@@ -42,6 +42,16 @@ def cal_day(m):
     return _dt(m).day
 
 
+def seen_minutes(e, b):
+    """Minutes of an event visible at minute b: an ongoing stop is cut at the time bar, never its future length."""
+    return max(0, min(e['end'], b + 1) - e['start'])
+
+
+def seen_comment(e, b):
+    """The operator note is written when a stop ends, so it is hidden while the stop is still on."""
+    return e['comment'] if e['end'] - 1 <= b else ''
+
+
 class Explorer:
     def __init__(self, eng):
         self.eng, self.st, self.S, self.N = eng, eng.st, eng.S, eng.st.N
@@ -201,6 +211,32 @@ class Explorer:
                     P['inherited'] = True
                 if P['lines'] and P.get('measure') and P.get('range'):
                     break
+        return self.check_range(P, now)
+
+    def check_range(self, P, now):
+        """Chat history comes from the browser, so inherited parts are re-checked like new ones."""
+        lines = P.get('lines') or []
+        if not all(isinstance(x, int) and x in (0, 1) for x in lines):
+            P['lines'] = [x for x in lines if isinstance(x, int) and x in (0, 1)]
+        r = P.get('range')
+        if r is not None:
+            if not (isinstance(r, (list, tuple)) and len(r) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in r)):
+                P['range'], P['label'] = None, None
+            elif r[0] > now:
+                P['abstain'] = {'why': 'after', 'text': (P.get('label') or 'That time') + ' is after the current time (' + full(now) + '). I read data only up to now. Move the time bar forward, or ask about an earlier time.'}
+            else:
+                lab = P.get('label') or ''
+                P['range'] = [max(0, r[0]), min(r[1], now, self.DATA_END)]
+                if r[1] > now and '(up to now)' not in lab:
+                    P['label'] = lab + ' (up to now)'
+                if P['range'][1] < P['range'][0]:
+                    P['range'] = None
+        if P.get('label') is not None and not isinstance(P['label'], str):
+            P['label'] = None
+        if P.get('measure') not in (None, 'oee', 'stop', 'speed', 'rej', 'output', 'cover'):
+            P['measure'] = None
+        if P.get('at') is not None and (not isinstance(P['at'], int) or P['at'] > now):
+            P['abstain'] = {'why': 'after', 'text': 'That time is after the current time (' + full(now) + '). I read data only up to now.'}
         return P
 
     @staticmethod
@@ -313,7 +349,7 @@ class Explorer:
         days = []
         for d in range(14):
             x, y = d * 1440, d * 1440 + 1439
-            if y > b + 1440 or (x >= a and y <= b) or y > self.DATA_END:
+            if y > getattr(self, 'now', b) or (x >= a and y <= b) or y > self.DATA_END:   # only full days that ended by the time bar
                 continue
             if x > b:
                 continue
@@ -458,7 +494,7 @@ class Explorer:
             for l in lines:
                 for e in st.evL[l]:
                     if not e['planned'] and e['reason'] == top and e['end'] - 1 >= a and e['start'] <= b:
-                        rows_all.append([e['id'], st.ids[l], iso_ts(e['start']), e['minutes'], e['reason'], e['comment']])
+                        rows_all.append([e['id'], st.ids[l], iso_ts(e['start']), seen_minutes(e, b), e['reason'], seen_comment(e, b)])
         rows_all.sort(key=lambda p: str(p[2]))
         rc = self.row_cap(rows_all)
 
@@ -659,11 +695,11 @@ class Explorer:
         for l in (0, 1):
             evs = [e for e in st.evL[l] if e['end'] - 1 >= a and e['start'] <= b]
             for e in evs:
-                rows.append([e['id'], st.ids[l], iso_ts(e['start']), e['minutes'], e['reason'], 'planned' if e['planned'] else 'unplanned', e['comment']])
+                rows.append([e['id'], st.ids[l], iso_ts(e['start']), seen_minutes(e, b), e['reason'], 'planned' if e['planned'] else 'unplanned', seen_comment(e, b)])
             un = [e for e in evs if not e['planned']]
             br = self.brute(l, a, b)
             mins = F.add(st.names[l] + ' stopped minutes', br['flt'], str(br['flt']) + ' min', ws(st.L[l].P['flt'], a, b))
-            lst = '; '.join(hhmm(e['start']) + ' ' + (e['reason'] if e['planned'] else 'Stop: ' + e['reason']) + ' (' + str(e['minutes']) + ' min' + (', note "' + e['comment'] + '"' if e['comment'] else '') + ')' for e in evs[:4])
+            lst = '; '.join(hhmm(e['start']) + ' ' + (e['reason'] if e['planned'] else 'Stop: ' + e['reason']) + ' (' + str(seen_minutes(e, b)) + ' min' + (', still on' if e['end'] - 1 > b else '') + (', note "' + seen_comment(e, b) + '"' if seen_comment(e, b) else '') + ')' for e in evs[:4])
             if evs:
                 parts.append(st.names[l] + ': ' + str(len(evs)) + ' event' + ('s' if len(evs) > 1 else '') + ', ' + str(len(un)) + ' unplanned, ' + mins + ' stopped - ' + lst + ('; and ' + str(len(evs) - 4) + ' more' if len(evs) > 4 else ''))
             else:
@@ -724,6 +760,7 @@ class Explorer:
         return Incidents(self).run(P, now)
 
     def answer_plan(self, P, intent, now, question):
+        self.now = now   # past-day comparisons may use only days that ended by the time bar
         if not P.get('abstain'):
             intent = self.direct(P, intent)
         if P.get('abstain'):

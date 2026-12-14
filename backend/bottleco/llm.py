@@ -47,6 +47,12 @@ def chat(S, max_tokens=None):
                          output_config={'effort': effort_for(S)}, timeout=float(S['think']) + 30, max_retries=1)
 
 
+def estimate(S, max_tokens_per_call, input_tokens=4000):
+    """Worst-case US$ for a run: every call uses its full output allowance. Reserved before calling, settled after."""
+    pi, po = PRICE.get(model_for(S), (0, 0))
+    return sum(input_tokens * pi + int(m) * po for m in max_tokens_per_call) / 1e6
+
+
 def cost(model, usage):
     pi, po = PRICE.get(model, (0, 0))
     return (usage.get('input_tokens', 0) * pi + usage.get('output_tokens', 0) * po) / 1e6

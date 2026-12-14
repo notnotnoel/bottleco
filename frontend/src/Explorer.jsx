@@ -64,11 +64,19 @@ export default function Explorer({ now, S, incidents, onGear, show }) {
     const at = nowRef.current;
     setLog(l => [...l, { out: q, at }]); setStep('Reading your question…');
     const keep = Math.max(2, Math.round(S.memory));
-    const ans = await api.askStream({ question: q, now: at, settings: S, chat: chat.current.slice(-keep) }, setStep);
+    let ans;
+    try {
+      ans = await api.askStream({ question: q, now: at, settings: S, chat: chat.current.slice(-keep) }, setStep);
+    } catch (e) {   // network drop or server down: say so, and let the visitor try again
+      ans = { kind: 'abstain', text: 'I could not reach the server. Check your connection and try again.', facts: [], suggestions: [], retry: q };
+    } finally {
+      setStep(''); setBusy(false);
+    }
     ans.at_now = at;
     if (ans.trace) pushTrace({ kind: 'explorer', at, q, trace: ans.trace });
     if (ans.parsed) { chat.current.push({ q, parsed: ans.parsed }); if (chat.current.length > keep) chat.current.splice(0, chat.current.length - keep); }
-    setLog(l => [...l, { ans }]); setStep(''); setBusy(false);
+    setLog(l => [...l, { ans }]);
+    if (ans.retry) setText(ans.retry);
   }
   const cd = dt(now).getUTCDate(), last = [...incidents].filter(i => i.start <= now).sort((a, b) => b.start - a.start)[0], sugs = [];
   if (last) { const noun = { oee: 'overall score', stop: 'stopped time', speed: 'speed', rej: 'rejects', cover: 'preforms left' }[last.first], dir = last.first === 'stop' || last.first === 'rej' ? 'rise' : 'drop'; sugs.push([`Why did Line ${last.line + 1} ${noun} ${dir} on ${dlabel(last.start)}?`]); }
@@ -93,6 +101,7 @@ export default function Explorer({ now, S, incidents, onGear, show }) {
       <form className="composer" autoComplete="off" onSubmit={e => { e.preventDefault(); ask(text); }}>
         <input type="text" placeholder="Ask about Line 1 or Line 2" aria-label="Ask a question" enterKeyHint="send" value={text} onChange={e => setText(e.target.value)} />
         <button className="send" type="submit" aria-label="Send" disabled={busy || !text.trim()}><Ico n="send" /></button></form>
+      <p className="privacy">Questions are processed by Anthropic's Claude. Do not enter personal or confidential information.</p>
       {fact && <FactModal f={fact} onClose={() => setFact(null)} />}
     </section>
   );
