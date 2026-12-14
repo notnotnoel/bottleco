@@ -11,6 +11,7 @@ POST /api/ask/stream      the same, as server-sent events: one event per agent s
 Guards: read-only data, settings checked, a per-visitor rate limit on questions, and a daily spend cap.
 When the cap is reached, the agents keep working without the model (rule reader + code wording).
 """
+import hmac
 import json
 import math
 import os
@@ -37,7 +38,11 @@ from .settings import slider_list, validate
 from .wording import reword
 
 DAILY_USD = float(os.environ.get('BOTTLECO_DAILY_USD', '2.0'))
-ASK_PER_10_MIN = int(os.environ.get('BOTTLECO_ASK_LIMIT', '30'))
+ASK_PER_10_MIN = int(os.environ.get('BOTTLECO_ASK_LIMIT', '30'))            # questions and model-written reports per visitor
+CALLS_PER_10_MIN = int(os.environ.get('BOTTLECO_CALL_LIMIT', '6000'))      # all API calls per visitor (autoplay polls often)
+MAX_BRAIN = int(os.environ.get('BOTTLECO_MAX_BRAIN', '1'))                 # 0 Haiku, 1 Sonnet, 2 Opus: public visitors get at most this
+MAX_RETRIES = int(os.environ.get('BOTTLECO_MAX_RETRIES', '1'))             # model re-tries after a failed number check
+MAX_BODY = 64 * 1024
 PROXY_SECRET = os.environ.get('BOTTLECO_PROXY_SECRET', '')   # set together with the Worker's PROXY_SECRET; blocks calls straight to Cloud Run
 
 app = FastAPI(title='BottleCo API', version='0.6.0')
@@ -51,9 +56,21 @@ if _origins:
 @app.middleware('http')
 async def require_proxy_secret(request: Request, call_next):
     """When set, only requests carrying the Worker's secret reach the API — a direct hit on the Cloud Run URL gets a 404.
-    Leaves the built React app (mounted below, outside /api) reachable either way, so the site itself still loads."""
-    if PROXY_SECRET and request.url.path.startswith('/api/') and request.headers.get('x-bottleco-proxy-secret') != PROXY_SECRET:
+    Leaves the built React app (mounted below, outside /api) reachable either way, so the site itself still loads.
+    Also: a 64 KB body limit and a per-visitor limit on every API call."""
+    path = request.url.path
+    if not path.startswith('/api/'):
+        return await call_next(request)
+    if PROXY_SECRET and not hmac.compare_digest(request.headers.get('x-bottleco-proxy-secret', '').encode(), PROXY_SECRET.encode()):
         return JSONResponse({'detail': 'Not found.'}, status_code=404)
+    try:
+        declared = int(request.headers.get('content-length') or 0)
+    except ValueError:
+        declared = MAX_BODY + 1
+    if declared > MAX_BODY or (request.method == 'POST' and len(await request.body()) > MAX_BODY):
+        return JSONResponse({'detail': 'Request too large.'}, status_code=413)
+    if not rate_ok('all', visitor(request), CALLS_PER_10_MIN):
+        return JSONResponse({'detail': 'Too many requests. Wait a few minutes.'}, status_code=429)
     return await call_next(request)
 
 
@@ -63,38 +80,72 @@ _lock = threading.Lock()
 
 # ---------------------------------------------------------------- guards
 class Spend:
-    def __init__(self):
-        self.day, self.usd = date.today(), 0.0
+    """Daily model budget. Each request reserves its worst-case cost before any model call and settles the real cost after,
+    so parallel requests cannot overshoot. Counted per server instance: run Cloud Run with max-instances=1 (and keep the
+    Anthropic workspace spend limit as the final backstop)."""
 
-    def left(self):
+    def __init__(self):
+        self.day, self.usd, self.held = date.today(), 0.0, 0.0
+        self.lock = threading.Lock()
+
+    def _roll(self):
         if date.today() != self.day:
             self.day, self.usd = date.today(), 0.0
-        return DAILY_USD - self.usd
+
+    def left(self):
+        with self.lock:
+            self._roll()
+            return DAILY_USD - self.usd - self.held
+
+    def reserve(self, usd):
+        with self.lock:
+            self._roll()
+            if usd <= 0 or self.usd + self.held + usd > DAILY_USD:
+                return False
+            self.held += usd
+            return True
+
+    def settle(self, reserved, actual):
+        with self.lock:
+            self._roll()
+            self.held = max(0.0, self.held - reserved)
+            self.usd += max(0.0, actual)
 
     def add(self, usd):
-        self.left()
-        self.usd += usd
+        self.settle(0.0, usd)
 
 
 SPEND = Spend()
 _hits = defaultdict(deque)
+_hits_lock = threading.Lock()
 
 
 def visitor(request):
-    """The visitor's address. Behind Cloudflare and Cloud Run the direct peer is a proxy, so use their headers."""
+    """The visitor's address. Cloudflare's cf-connecting-ip is trusted only when the Worker's secret proved the request came
+    through Cloudflare; otherwise use the last x-forwarded-for hop, which Google's front end adds and a client cannot forge."""
     h = request.headers
-    ip = h.get('cf-connecting-ip') or (h.get('x-forwarded-for') or '').split(',')[0].strip()
-    return ip or (request.client.host if request.client else 'x')
+    if PROXY_SECRET and h.get('cf-connecting-ip'):
+        return h['cf-connecting-ip'].strip()[:64]
+    hops = [x.strip() for x in (h.get('x-forwarded-for') or '').split(',') if x.strip()]
+    if hops:
+        return hops[-1][:64]
+    return request.client.host if request.client else 'x'
 
 
-def rate_ok(ip):
-    q, now = _hits[ip], time.time()
-    while q and q[0] < now - 600:
-        q.popleft()
-    if len(q) >= ASK_PER_10_MIN:
-        return False
-    q.append(now)
-    return True
+def rate_ok(kind, ip, limit=None):
+    limit = ASK_PER_10_MIN if limit is None else limit
+    now = time.time()
+    with _hits_lock:
+        if len(_hits) > 20000:   # memory guard against address floods
+            for k in [k for k, q in _hits.items() if not q or q[-1] < now - 600]:
+                del _hits[k]
+        q = _hits[(kind, ip)]
+        while q and q[0] < now - 600:
+            q.popleft()
+        if len(q) >= limit:
+            return False
+        q.append(now)
+        return True
 
 
 def model_allowed(S):
@@ -102,6 +153,14 @@ def model_allowed(S):
     if not llm.api_key() or SPEND.left() <= 0:
         return False
     return True
+
+
+def public_settings(S):
+    """Caps for anonymous visitors: no Opus by default, at most one wording retry."""
+    S = dict(S)
+    S['brain'] = min(S['brain'], MAX_BRAIN)
+    S['retries'] = min(S['retries'], MAX_RETRIES)
+    return S
 
 
 # ---------------------------------------------------------------- caches
@@ -121,10 +180,12 @@ _ctx = OrderedDict()
 
 
 def ctx_for(settings):
+    if not isinstance(settings, dict) or len(settings) > 40:
+        raise HTTPException(400, 'settings must be a small object')
     try:
-        S = validate(settings or {})
-    except KeyError as e:
-        raise HTTPException(400, str(e))
+        S = public_settings(validate(settings or {}))
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(400, 'Bad setting: ' + str(e)[:80])
     key = json.dumps(S, sort_keys=True)
     with _lock:
         if key in _ctx:
@@ -168,13 +229,13 @@ class ReportBody(Body):
 
 
 class AskBody(Body):
-    question: str = ''
-    chat: list = Field(default_factory=list)
+    question: str = Field('', max_length=2000)
+    chat: list = Field(default_factory=list, max_length=60)
 
 
 @app.get('/api/health')
 def health():
-    return {'ok': True, 'model': bool(llm.api_key()), 'spend_left_usd': round(SPEND.left(), 4)}
+    return {'ok': True}
 
 
 @app.get('/api/meta')
@@ -237,7 +298,7 @@ def watch(body: Body):
 
 
 @app.post('/api/report')
-def report(body: ReportBody):
+def report(body: ReportBody, request: Request):
     c, now = ctx_for(body.settings), clamp_now(body.now)
     inc = next((i for i in c.eng.scan['incidents'] if i['id'] == body.id), None)
     if not inc or inc['start'] > now:
@@ -250,7 +311,7 @@ def report(body: ReportBody):
         return hit
     with tracing.step('Line Watcher RCA', inputs={'incident': body.id, 'now_minute': now, 'line': inc['line']},
                       brain=c.S.get('brain'), wording=c.S.get('wording'), version=tracing.APP_VERSION) as top:
-        out = _report(c, inc, now)
+        out = _report(c, inc, now, visitor(request))
         top.update({'title': out.get('title'), 'cause': out.get('causeName') or out.get('cause'), 'checks_ok': (out.get('check') or {}).get('ok')})
     c.reports[key] = out
     if len(c.reports) > 400:
@@ -259,7 +320,7 @@ def report(body: ReportBody):
     return out
 
 
-def _report(c, inc, now):
+def _report(c, inc, now, ip=None):
     steps, t = [], time.time()
     with tracing.step('investigate', inputs={'incident': inc['id']}) as o:
         rep = report_for(c.eng, inc, now)
@@ -288,12 +349,24 @@ def _report(c, inc, now):
     rep['charts'] = {'kpi': [pts, pts2], 'out': [op, op2], 'marks': [{'t': rep['on'], 'label': 'starts'}, {'t': rep['ta'], 'label': 'alert'}]}
     rep['analysis'], rep['triangulation'], rep['live'] = an, tri, inc['end'] >= now
     rep['lead_text'] = fill_text(rep['lead'], rep['facts'])
+    # Same gate as the Line Watcher: a report whose numbers fail their double-check is held, never shown.
+    bad = [f['label'] for f in rep['facts'] if not f['ok']] + [x['label'] for x in ((an or {}).get('checks') or {}).get('bad', [])]
+    if '{{' in rep['lead_text']:
+        bad.append('unfilled number')
+    rep['number_check'] = {'ok': not bad, 'problems': bad}
+    if bad:
+        raise HTTPException(409, 'This report is on hold: a number did not pass its double-check.')
     rep['lens'] = {'before': rep['lens']['before'], 'same': rep['lens']['same'], 'past': c.eng.past_text(rep['lens']['past'])}
-    if c.S['wording'] > 0 and model_allowed(c.S):
+    est = llm.estimate(c.S, [c.S['length'] * 2 + 6000] * (int(c.S['retries']) + 1))
+    if c.S['wording'] > 0 and model_allowed(c.S) and (ip is None or rate_ok('model', ip)) and SPEND.reserve(est):
         with tracing.step('write (Claude re-words, number check)') as o:
             meter = llm.Meter()
-            text, info = reword('\n'.join([rep['lead_text'], rep['causeLine'], ' '.join(rep['evidence'])]), c.S, meter)
-            SPEND.add(meter.usd)
+            try:
+                text, info = reword('\n'.join([rep['lead_text'], rep['causeLine'], ' '.join(rep['evidence'])]), c.S, meter)
+            except Exception:   # model down: keep the checked code text
+                text, info = None, {'mode': 'template', 'tries': meter.calls, 'model': None, 'fallback': ['model unavailable']}
+            finally:
+                SPEND.settle(est, meter.usd)
             rep['wording'] = info
             if text and info['mode'] == 'model':
                 rep['model_text'] = text
@@ -307,29 +380,48 @@ def _report(c, inc, now):
     return clean(rep)
 
 
+def ask_estimate(S):
+    writes = (int(S['retries']) + 1) if S['wording'] > 0 else 0
+    return llm.estimate(S, [2000] + [S['length'] * 2 + 6000] * writes)
+
+
 def _ask_settings(c, ip):
+    """Returns (settings, note, reserved US$). The caller must settle the reservation."""
     S = dict(c.S)
-    note = None
-    if not model_allowed(S):
-        note = 'The model is off (no key or today\'s spend cap is reached). Answers use the rule reader and code wording.'
-        S['wording'] = 0
-    return S, note
+    est = ask_estimate(S)
+    if model_allowed(S) and SPEND.reserve(est):
+        return S, None, est
+    S['wording'] = 0
+    return S, 'The model is off (no key or today\'s spend cap is reached). Answers use the rule reader and code wording.', 0.0
+
+
+def clean_chat(chat):
+    """Chat memory comes from the browser: keep only small, well-formed turns."""
+    out = []
+    for x in chat[-30:]:
+        if not (isinstance(x, dict) and isinstance(x.get('q'), str) and isinstance(x.get('parsed'), dict)):
+            continue
+        p = x['parsed']
+        out.append({'q': x['q'][:400], 'parsed': {k: p.get(k) for k in ('lines', 'measure', 'range', 'label', 'day') if k in p}})
+    return out
 
 
 def _run_ask(body, request):
     ip = visitor(request)
-    if not rate_ok(ip):
+    if not rate_ok('model', ip):
         raise HTTPException(429, 'Too many questions. Wait a few minutes.')
     c, now = ctx_for(body.settings), clamp_now(body.now)
-    S, note = _ask_settings(c, ip)
+    S, note, held = _ask_settings(c, ip)
     q = (body.question or '')[:400]
-    chat = [x for x in body.chat if isinstance(x, dict) and 'q' in x and 'parsed' in x][-30:]
+    chat = clean_chat(body.chat)
     graph, out, steps = explorer_agent.build(c.eng, S, use_model=note is None), {}, []
-    for node, val, sec in _stream_graph(graph, {'question': q, 'now': now, 'chat': chat}, tracing.config('Data Explorer', now, S, model_on=note is None)):
-        out.update(val)
-        steps.append((node, sec))
+    try:
+        for node, val, sec in _stream_graph(graph, {'question': q, 'now': now, 'chat': chat}, tracing.config('Data Explorer', now, S, model_on=note is None)):
+            out.update(val)
+            steps.append((node, sec))
+    finally:
+        SPEND.settle(held, (out.get('usage') or {}).get('usd', 0))
     tracing.flush()
-    SPEND.add(out.get('usage', {}).get('usd', 0))
     ans = out['answer']
     ans['usage'], ans['planner'], ans['note'] = out.get('usage'), out.get('planner'), note
     ans['trace'] = explorer_trace(steps, out, S)
@@ -387,18 +479,19 @@ STEP_TEXT = {'plan': 'Reading your question…', 'check': 'Checking the plan aga
 @app.post('/api/ask/stream')
 def ask_stream(body: AskBody, request: Request):
     ip = visitor(request)
-    if not rate_ok(ip):
+    if not rate_ok('model', ip):
         return JSONResponse({'detail': 'Too many questions. Wait a few minutes.'}, status_code=429)
     c, now = ctx_for(body.settings), clamp_now(body.now)
-    S, note = _ask_settings(c, ip)
+    S, note, held = _ask_settings(c, ip)
     q = (body.question or '')[:400]
-    chat = [x for x in body.chat if isinstance(x, dict) and 'q' in x and 'parsed' in x][-30:]
+    chat = clean_chat(body.chat)
 
     def gen():
+        final = {}
         try:
             graph = explorer_agent.build(c.eng, S, use_model=note is None)
             yield 'event: step\ndata: %s\n\n' % json.dumps({'node': 'start', 'text': STEP_TEXT['plan']})
-            final, steps = {}, []
+            steps = []
             for node, val, sec in _stream_graph(graph, {'question': q, 'now': now, 'chat': chat},
                                                 tracing.config('Data Explorer', now, S, model_on=note is None, streamed=True)):
                 final.update(val)
@@ -406,7 +499,6 @@ def ask_stream(body: AskBody, request: Request):
                 nxt = {'plan': 'check', 'check': 'answer', 'answer': 'write'}.get(node)
                 if nxt:
                     yield 'event: step\ndata: %s\n\n' % json.dumps({'node': nxt, 'text': STEP_TEXT[nxt]})
-            SPEND.add((final.get('usage') or {}).get('usd', 0))
             ans = final['answer']
             ans['usage'], ans['planner'], ans['note'] = final.get('usage'), final.get('planner'), note
             ans['trace'] = explorer_trace(steps, final, S)
@@ -414,6 +506,8 @@ def ask_stream(body: AskBody, request: Request):
             yield 'event: answer\ndata: %s\n\n' % json.dumps(clean(ans))
         except Exception as e:  # never leave the client waiting
             yield 'event: error\ndata: %s\n\n' % json.dumps({'text': 'I could not work this out (%s).' % type(e).__name__})
+        finally:   # also runs when the visitor disconnects mid-answer
+            SPEND.settle(held, (final.get('usage') or {}).get('usd', 0))
     return StreamingResponse(gen(), media_type='text/event-stream', headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
