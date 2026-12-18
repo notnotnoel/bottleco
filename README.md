@@ -7,6 +7,8 @@ Two AI agents for a bottling plant (sample data, Bottle Co):
 
 Code does every number. The language model only writes the words. The agents read the data only up to the time on the time bar.
 
+All data is simulated by `data/generator/sim.js`. No real plant data.
+
 ## Status
 
 | Phase | What | State |
@@ -125,3 +127,7 @@ Put the key in `.env` (`ANTHROPIC_API_KEY=...`, never committed). Live model tes
 | `noelpaliath.com/opsagent/bottleco/app/` | The live app | Worker `deploy/cloudflare-worker.js` → Cloud Run |
 
 To switch: in Cloudflare → Workers → this Worker → Settings → Domains & Routes, change the route from `noelpaliath.com/opsagent/bottleco*` to `noelpaliath.com/opsagent/bottleco/app*`, and deploy the new `cloudflare-worker.js`. Then redeploy Cloud Run so the logo and back button go live.
+
+## Copyright
+
+Copyright (c) 2026 Noel Antony Paliath. All rights reserved.
