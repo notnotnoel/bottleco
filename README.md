@@ -84,7 +84,7 @@ Settings for hosting (environment variables):
 - **Answer key is hidden:** the story events are only in `backend/tests/fixtures`, never in the agent database.
 - **Line Watcher = preview:** 168 reports (3 slider sets) equal the preview word for word: causes, checks, data analysis, triangulation.
 - **Causes at alert time:** with data only up to the alert minute, the top cause is the known cause for the 7 story events that have one; event 8 says "not clear".
-- **Number check:** every number is computed twice and must agree. When Claude re-words a report, it may not add, drop or change a number (else retry, then the code template is used).
+- **Number check:** the main figures in a report are calculated by two separate pieces of code. If they disagree, the report is held back. When Claude re-words a report, it may not add, drop or change a number (else retry, then the code template is used).
 
 - **Data Explorer = preview:** 52 questions x 2 slider sets equal the preview word for word.
 - **Golden questions (30):** every number equals an independent plain-SQL result; every "why" names the known cause.
