@@ -8,7 +8,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npx vite build
 
-FROM python:3.13-slim AS base
+FROM python:3.15-slim AS base
 WORKDIR /app
 COPY backend/requirements.lock backend/
 RUN pip install --no-cache-dir -r backend/requirements.lock
